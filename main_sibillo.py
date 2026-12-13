@@ -230,10 +230,10 @@ def game_menu():
 async def send_reply(event, text, keyboard=None):
     await event.reply(text, buttons=keyboard or MAIN_KEYBOARD)
 
-@bot.on_message(filters.private & filters.text)
+@bot.on_message(filters.private)
 async def sibillo_handler(client, event):
     try:
-        message = (getattr(event, "text", "") or "").strip()
+        message = (getattr(event, "text", None) or "").strip()
         if not message:
             return
         msg = normalize(message)
@@ -337,7 +337,7 @@ async def sibillo_handler(client, event):
             log.exception("ارسال پیام خطا هم ناموفق بود")
 
 if __name__ == "__main__":
-    log.info("سیبیلو روشن شد.")
-    log.info("تعداد پاسخ‌های چاپلوسانه: %s", len(SIBILLO_RESPONSES))
-    log.info("تعداد چیستان‌ها: %s", len(RIDDLES))
+    print("🥸 سیبیلو روشن شد.")
+    print("تعداد پاسخ‌های چاپلوسانه:", len(SIBILLO_RESPONSES))
+    print("تعداد چیستان‌ها:", len(RIDDLES))
     bot.run()

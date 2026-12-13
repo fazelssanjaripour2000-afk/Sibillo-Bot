@@ -1,3 +1,4 @@
+
 name: Sibillo Bot
 
 on:
@@ -9,7 +10,7 @@ jobs:
     timeout-minutes: 350
 
     steps:
-      - name: Check out repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python

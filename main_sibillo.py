@@ -6,7 +6,7 @@
 
 import os
 import random
-from spluspy import Robot, filters
+from spluspy import Robot, filters, Button
 
 # توکن را در GitHub Secrets با نام SOROUSH_BOT_TOKEN قرار بده.
 TOKEN = os.environ.get("SOROUSH_BOT_TOKEN", "").strip()
@@ -20,9 +20,20 @@ bot = Robot(TOKEN)
 
 START_TEXT = """🥸 سلاااام! من سیبیلوام!
 
-نوکر چاکر فاضل، مخلص و ارادتمند ایشون! 👑
-اینجا هر پیامی بدی، اولویت اول من تعریف از فاضله!
-الهام هم می‌تونه پیام بده... البته فعلاً فاضل رئیس مجموعه‌ست! 😂\n\nبرای بازی چیستان، فقط بنویس «چیستان»! 🧠"""
+به شهربازی کوچولوی من خوش اومدی! 🎡
+از دکمه‌های پایین صفحه بازی موردعلاقه‌ات رو انتخاب کن.
+کیبورد بازی همیشه پایین صفحه می‌مونه! 🎮"""
+
+# کیبورد دائمی سروش‌پلاس؛ هر دکمه یک پیام متنی برای ربات می‌فرستد.
+def make_button(label):
+    return Button.text(label, resize=True, single_use=False, persistent=True, placeholder="بازی موردعلاقه‌ات رو انتخاب کن 🎮")
+
+GAME_KEYBOARD = [
+    [make_button("🎮 شهربازی سیبیلو")],
+    [make_button("🧠 چیستان"), make_button("🎲 سنگ کاغذ قیچی")],
+    [make_button("🎁 جعبه شانسی"), make_button("🔤 حدس کلمه")],
+    [make_button("💜 تعریف کن"), make_button("🏠 منوی بازی‌ها")],
+]
 
 SIBILLO_RESPONSES = [
     "من نوکر چاکر فاضلم و سلام! الهام کیه اصلاً؟ 😂👑",
@@ -146,8 +157,38 @@ def contradictory_praise(chat_id, msg):
 
     LAST_PRAISED[chat_id] = target
     if target == "الهام":
-        return random.choice(PRAISE_ELHAM) + "\n\n🤯 البته اگه پیام بعدی رو بفرستی، شاید نظرم ۱۸۰ درجه عوض شد!"
-    return random.choice(PRAISE_FAZEL) + "\n\n🤯 فعلاً این نظر قطعی منه... تا وقتی که دوباره حرف بزنی!"
+        return random.choice(PRAISE_ELHAM)
+    return random.choice(PRAISE_FAZEL)
+
+
+# وضعیت بازی‌ها برای هر گفت‌وگو جداست.
+RPS_PENDING = set()
+PENDING_WORDS = {}
+WORDS = [
+    ("🍉", "هندوانه"), ("🚀", "موشک"), ("🦋", "پروانه"),
+    ("🌈", "رنگین کمان"), ("🐬", "دلفین"), ("🍕", "پیتزا"),
+    ("🎸", "گیتار"), ("🌻", "آفتابگردان"), ("🧸", "عروسک"),
+    ("🏰", "قلعه"), ("🍓", "توت فرنگی"), ("🦉", "جغد"),
+]
+LUCKY_BOXES = [
+    "🎁 جعبه رو باز کردی و... یک بغل انرژی مثبت نصیبت شد! ✨",
+    "🎁 جایزه‌ات: یک روز پر از اتفاق‌های خوب و خنده‌های بلند! 😄",
+    "🎁 سیبیلو برات یک تاج نامرئی فرستاد؛ باهاش خیلی جدی راه برو! 👑",
+    "🎁 برنده‌ی یک بستنی خیالی شدی! 🍦 لطفاً با قاشق نامرئی میل کن!",
+    "🎁 جایزه ویژه: اجازه داری امروز به سیبیلو دستور بدی یک جوک تعریف کنه! 🥸",
+    "🎁 یک ستاره‌ی شانسی برای آرزوی قشنگت! ⭐",
+    "🎁 جایزه‌ات اینه که سبیل سیبیلو تا ۳ ثانیه صاف می‌ایسته! 😭",
+]
+
+def game_menu_text():
+    return (
+        "🎡 شهربازی سیبیلو بازه!\n\n"
+        "🧠 چیستان: معماهای ساده و بامزه\n"
+        "🎲 سنگ کاغذ قیچی: مسابقه با خود سیبیلو\n"
+        "🎁 جعبه شانسی: یک سورپرایز تصادفی\n"
+        "🔤 حدس کلمه: از روی ایموجی کلمه رو پیدا کن\n\n"
+        "یکی از دکمه‌های پایین رو بزن تا بازی شروع بشه! 🥸"
+    )
 
 
 @bot.on_message(filters.private)
@@ -157,21 +198,65 @@ async def sibillo_handler(client, event):
         return
 
     msg = normalize(message)
+    chat_id = event.chat.id
 
-    if msg in {"چیستان", "معما", "بازی", "شروع بازی", "چیستان بعدی", "معمای بعدی"}:
-        reply = new_riddle(event.chat.id)
-    elif event.chat.id in PENDING_RIDDLES:
-        result = check_riddle_answer(event.chat.id, message)
+    if msg in {"/start", "شروع", "سلام سیبیلو", "منو", "راهنما", "🎮 شهربازی سیبیلو", "🏠 منوی بازی ها", "منوی بازی ها"}:
+        RPS_PENDING.discard(chat_id)
+        PENDING_RIDDLES.pop(chat_id, None)
+        PENDING_WORDS.pop(chat_id, None)
+        reply = START_TEXT + "\n\n" + game_menu_text()
+    elif msg in {"🧠 چیستان", "چیستان", "معما", "چیستان بعدی", "معمای بعدی"}:
+        RPS_PENDING.discard(chat_id)
+        PENDING_WORDS.pop(chat_id, None)
+        reply = new_riddle(chat_id)
+    elif msg in {"🎲 سنگ کاغذ قیچی", "سنگ کاغذ قیچی"}:
+        PENDING_RIDDLES.pop(chat_id, None)
+        PENDING_WORDS.pop(chat_id, None)
+        RPS_PENDING.add(chat_id)
+        reply = "🎲 مسابقه با سیبیلو! یکی رو انتخاب کن: سنگ، کاغذ یا قیچی؟\n\n✊ سنگ | ✋ کاغذ | ✌️ قیچی"
+    elif chat_id in RPS_PENDING and msg in {"سنگ", "کاغذ", "قیچی"}:
+        RPS_PENDING.discard(chat_id)
+        bot_choice = random.choice(["سنگ", "کاغذ", "قیچی"])
+        if msg == bot_choice:
+            result = "مساوی شدیم! سبیلامون هم‌زمان لرزید! 😂"
+        elif (msg, bot_choice) in {("سنگ", "قیچی"), ("کاغذ", "سنگ"), ("قیچی", "کاغذ")}:
+            result = "نههه! تو بردی! 🏆 سیبیلو درخواست تجدیدنظر داره!"
+        else:
+            result = "این دست رو من بردم! 🥸 البته تقلب نکردم، فقط سبیلم راهنماییم کرد!"
+        reply = f"تو: {msg}\nسیبیلو: {bot_choice}\n\n{result}\n\nبرای دور بعد دوباره دکمه‌ی سنگ کاغذ قیچی رو بزن."
+    elif msg in {"🎁 جعبه شانسی", "جعبه شانسی"}:
+        RPS_PENDING.discard(chat_id)
+        PENDING_RIDDLES.pop(chat_id, None)
+        PENDING_WORDS.pop(chat_id, None)
+        reply = random.choice(LUCKY_BOXES)
+    elif msg in {"🔤 حدس کلمه", "حدس کلمه"}:
+        RPS_PENDING.discard(chat_id)
+        PENDING_RIDDLES.pop(chat_id, None)
+        emoji, word = random.choice(WORDS)
+        PENDING_WORDS[chat_id] = word
+        reply = f"🔤 حدس بزن این ایموجی چه کلمه‌ایه: {emoji}\n\nجوابت رو همین‌جا بنویس!"
+    elif msg in {"💜 تعریف کن", "تعریف کن"}:
+        RPS_PENDING.discard(chat_id)
+        PENDING_RIDDLES.pop(chat_id, None)
+        PENDING_WORDS.pop(chat_id, None)
+        reply = contradictory_praise(chat_id, msg)
+    elif chat_id in PENDING_WORDS:
+        expected = normalize(PENDING_WORDS[chat_id])
+        if msg == expected:
+            PENDING_WORDS.pop(chat_id, None)
+            reply = "🎉 آفرین! درست حدس زدی! سیبیلو از شدت هیجان سبیلش رو شونه کرد! 🥸"
+        else:
+            reply = "🤔 نه هنوز! یه بار دیگه حدس بزن؛ یا برای بازی تازه دکمه‌ی «حدس کلمه» رو بزن."
+    elif chat_id in PENDING_RIDDLES:
+        result = check_riddle_answer(chat_id, message)
         reply = result if result else random.choice(SIBILLO_RESPONSES)
-    elif msg in {"/start", "شروع", "سلام سیبیلو", "منو", "راهنما"}:
-        reply = START_TEXT
     elif any(word in msg for word in ("فاضل", "الهام", "الهامه", "سازنده", "رئیس", "ارباب")):
-        reply = contradictory_praise(event.chat.id, msg)
+        reply = contradictory_praise(chat_id, msg)
     else:
-        # حتی پیام‌های معمولی هم باعث می‌شوند سیبیلو نظرش را عوض کند.
-        reply = contradictory_praise(event.chat.id, msg)
+        reply = contradictory_praise(chat_id, msg)
 
-    await client.send_message(chat_id=event.chat.id, text=reply)
+    # در تمام پاسخ‌ها کیبورد دائمی دوباره همراه پیام فرستاده می‌شود.
+    await event.reply(reply, buttons=GAME_KEYBOARD)
 
 print("🥸 سیبیلو روشن شد؛ آماده‌ی خدمت به فاضل!")
 print("تعداد جواب‌های چاپلوسانه:", len(SIBILLO_RESPONSES))
